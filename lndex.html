@@ -39,6 +39,7 @@ header{padding:14px 15px;padding-top:max(14px,env(safe-area-inset-top));display:
 .composer-row{display:flex;gap:8px}
 textarea{resize:none;min-height:44px;max-height:120px;flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:13px;padding:12px;color:white;outline:none}
 .send{background:var(--purple);border-radius:12px;padding:0 18px}
+.send:disabled{opacity:.5}
 .hint,.status{text-align:center;color:var(--muted);font-size:11px;padding-top:6px}
 .modal-bg{position:fixed;inset:0;background:#000b;display:none;align-items:flex-end;z-index:5}
 .modal-bg.show{display:flex}
@@ -94,6 +95,7 @@ textarea{resize:none;min-height:44px;max-height:120px;flex:1;background:var(--pa
 </section>
 </div>
 
+<!-- สร้างและแก้ไขตัวละคร -->
 <div id="characterModal" class="modal-bg">
  <div class="modal">
   <h2 id="characterModalTitle">สร้างตัวละคร</h2>
@@ -115,9 +117,25 @@ textarea{resize:none;min-height:44px;max-height:120px;flex:1;background:var(--pa
  </div>
 </div>
 
+<!-- ตั้งค่าการสนทนา -->
 <div id="settingsModal" class="modal-bg">
  <div class="modal">
   <h2>ตั้งค่าการสนทนา</h2>
+
+  <div class="field">
+   <label>ผู้ให้บริการ AI</label>
+   <select id="aiProvider" onchange="updateModels()">
+    <option value="openrouter">OpenRouter</option>
+    <option value="groq">Groq</option>
+    <option value="gemini">Google Gemini</option>
+   </select>
+  </div>
+
+  <div class="field">
+   <label>โมเดล AI</label>
+   <select id="aiModel"></select>
+  </div>
+
   <div class="field">
    <label>โหมดการสนทนา</label>
    <select id="adultMode">
@@ -126,19 +144,35 @@ textarea{resize:none;min-height:44px;max-height:120px;flex:1;background:var(--pa
     <option value="adult">ผู้ใหญ่ 18+</option>
    </select>
   </div>
-  <div class="field"><label>ความยาวคำตอบ</label>
-   <select id="replyLength"><option value="สั้น">สั้น</option><option value="ปานกลาง">ปานกลาง</option><option value="ยาว">ยาว</option></select>
+
+  <div class="field">
+   <label>ความยาวคำตอบ</label>
+   <select id="replyLength">
+    <option value="สั้น">สั้น</option>
+    <option value="ปานกลาง">ปานกลาง</option>
+    <option value="ยาว">ยาว</option>
+   </select>
   </div>
-  <div class="field"><label>รูปแบบการเล่าเรื่อง</label>
+
+  <div class="field">
+   <label>รูปแบบการเล่าเรื่อง</label>
    <select id="storyStyle">
     <option>บทสนทนาเป็นหลัก</option>
     <option>บรรยายฉากและอารมณ์</option>
     <option>ผสมบทสนทนาและบรรยาย</option>
    </select>
   </div>
-  <div class="field"><label>จำนวนตัวเลือกท้ายข้อความ</label>
-   <select id="choiceCount"><option>2</option><option>3</option><option>4</option><option>5</option></select>
+
+  <div class="field">
+   <label>จำนวนตัวเลือกท้ายข้อความ</label>
+   <select id="choiceCount">
+    <option>2</option>
+    <option>3</option>
+    <option>4</option>
+    <option>5</option>
+   </select>
   </div>
+
   <div class="modal-actions">
    <button class="btn" onclick="closeModal('settingsModal')">ปิด</button>
    <button class="btn primary" onclick="saveSettings()">บันทึก</button>
@@ -147,79 +181,209 @@ textarea{resize:none;min-height:44px;max-height:120px;flex:1;background:var(--pa
 </div>
 
 <script>
-const MODEL="cognitivecomputations/dolphin-mistral-24b-venice-edition:free";
+const MODEL_OPTIONS={
+ openrouter:[
+  {
+   id:"cognitivecomputations/dolphin-mistral-24b-venice-edition:free",
+   name:"Dolphin Mistral 24B (Free)"
+  }
+ ],
+ groq:[
+  {
+   id:"openai/gpt-oss-20b",
+   name:"GPT OSS 20B"
+  },
+  {
+   id:"openai/gpt-oss-120b",
+   name:"GPT OSS 120B"
+  }
+ ],
+ gemini:[
+  {
+   id:"gemini-3.8-flash",
+   name:"Gemini 3.8 Flash"
+  }
+ ]
+};
+
+let selectedProvider=localStorage.getItem("rp_provider")||"openrouter";
+let selectedModel=localStorage.getItem("rp_model")||MODEL_OPTIONS.openrouter[0].id;
+
 let characters=JSON.parse(localStorage.getItem("rp_characters")||"[]");
 let chats=JSON.parse(localStorage.getItem("rp_chats")||"{}");
 let settings=JSON.parse(localStorage.getItem("rp_settings")||'{"length":"ปานกลาง","style":"ผสมบทสนทนาและบรรยาย","choices":3,"mode":"adult"}');
+
 let currentId=null,selectedImage="",busy=false;
 const $=id=>document.getElementById(id);
+
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
 function persist(){
  localStorage.setItem("rp_characters",JSON.stringify(characters));
  localStorage.setItem("rp_chats",JSON.stringify(chats));
 }
+
 function showScreen(id){
  $("home").classList.toggle("active",id==="home");
  $("chat").classList.toggle("active",id==="chat");
 }
-function goHome(){showScreen("home");renderCharacters()}
+
+function goHome(){
+ showScreen("home");
+ renderCharacters();
+}
+
 function openModal(id){$(id).classList.add("show")}
 function closeModal(id){$(id).classList.remove("show")}
+
+/* เปลี่ยนรายการโมเดลตามผู้ให้บริการ */
+function updateModels(){
+ const provider=$("aiProvider").value;
+ const list=MODEL_OPTIONS[provider]||[];
+ const select=$("aiModel");
+
+ const previous=provider===selectedProvider?selectedModel:"";
+ select.innerHTML="";
+
+ list.forEach(model=>{
+  const option=document.createElement("option");
+  option.value=model.id;
+  option.textContent=model.name;
+  select.appendChild(option);
+ });
+
+ if(list.some(model=>model.id===previous)){
+  select.value=previous;
+ }else if(list.length){
+  select.value=list[0].id;
+ }
+}
+
 function renderCharacters(){
  const root=$("characterList");
- if(!characters.length){root.innerHTML='<div class="empty">ยังไม่มีตัวละคร<br>กด ＋ ตัวละคร เพื่อเริ่มสร้าง</div>';return}
+
+ if(!characters.length){
+  root.innerHTML='<div class="empty">ยังไม่มีตัวละคร<br>กด ＋ ตัวละคร เพื่อเริ่มสร้าง</div>';
+  return;
+ }
+
  root.innerHTML=characters.map(c=>`
  <button class="character" onclick="openChat('${c.id}')">
  <img src="${c.image||""}" onerror="this.style.visibility='hidden'">
- <strong>${esc(c.name)}</strong><small>อายุ ${esc(c.age)} ปี</small>
+ <strong>${esc(c.name)}</strong>
+ <small>อายุ ${esc(c.age)} ปี</small>
  </button>`).join("");
 }
+
 function newCharacter(){
  $("characterModalTitle").textContent="สร้างตัวละคร";
- $("characterId").value="";$("charName").value="";$("charAge").value="22";
- $("charPersonality").value="";$("charBackground").value="";
- $("imagePreview").src="";selectedImage="";$("characterImage").value="";
- $("deleteCharacterBtn").style.display="none";openModal("characterModal");
-}
-function editCurrent(){
- const c=characters.find(x=>x.id===currentId);if(!c)return;
- $("characterModalTitle").textContent="แก้ไขตัวละคร";
- $("characterId").value=c.id;$("charName").value=c.name;
- $("charAge").value=c.age;$("charPersonality").value=c.personality;
- $("charBackground").value=c.background;
- $("imagePreview").src=c.image||"";selectedImage=c.image||"";
- $("characterImage").value="";$("deleteCharacterBtn").style.display="block";
+ $("characterId").value="";
+ $("charName").value="";
+ $("charAge").value="22";
+ $("charPersonality").value="";
+ $("charBackground").value="";
+ $("imagePreview").src="";
+ selectedImage="";
+ $("characterImage").value="";
+ $("deleteCharacterBtn").style.display="none";
  openModal("characterModal");
 }
+
+function editCurrent(){
+ const c=characters.find(x=>x.id===currentId);
+ if(!c)return;
+
+ $("characterModalTitle").textContent="แก้ไขตัวละคร";
+ $("characterId").value=c.id;
+ $("charName").value=c.name;
+ $("charAge").value=c.age;
+ $("charPersonality").value=c.personality;
+ $("charBackground").value=c.background;
+ $("imagePreview").src=c.image||"";
+ selectedImage=c.image||"";
+ $("characterImage").value="";
+ $("deleteCharacterBtn").style.display="block";
+ openModal("characterModal");
+}
+
 $("characterImage").addEventListener("change",e=>{
- const f=e.target.files[0];if(!f)return;
- if(f.size>3*1024*1024){alert("รูปต้องมีขนาดไม่เกิน 3 MB");e.target.value="";return}
- const r=new FileReader();r.onload=()=>{selectedImage=r.result;$("imagePreview").src=selectedImage};r.readAsDataURL(f);
+ const f=e.target.files[0];
+ if(!f)return;
+
+ if(f.size>3*1024*1024){
+  alert("รูปต้องมีขนาดไม่เกิน 3 MB");
+  e.target.value="";
+  return;
+ }
+
+ const r=new FileReader();
+ r.onload=()=>{
+  selectedImage=r.result;
+  $("imagePreview").src=selectedImage;
+ };
+ r.readAsDataURL(f);
 });
+
 function saveCharacter(){
- const name=$("charName").value.trim(),age=Number($("charAge").value);
+ const name=$("charName").value.trim();
+ const age=Number($("charAge").value);
+
  if(!name)return alert("กรุณาใส่ชื่อ");
  if(!Number.isFinite(age)||age<18)return alert("ตัวละครต้องมีอายุ 18 ปีขึ้นไป");
+
  const id=$("characterId").value||crypto.randomUUID();
- const c={id,name,age,image:selectedImage,personality:$("charPersonality").value,background:$("charBackground").value};
+
+ const c={
+  id,
+  name,
+  age,
+  image:selectedImage,
+  personality:$("charPersonality").value,
+  background:$("charBackground").value
+ };
+
  const old=characters.some(x=>x.id===id);
- if(old)characters=characters.map(x=>x.id===id?c:x);else characters.push(c);
- persist();closeModal("characterModal");renderCharacters();
+
+ if(old)characters=characters.map(x=>x.id===id?c:x);
+ else characters.push(c);
+
+ persist();
+ closeModal("characterModal");
+ renderCharacters();
+
  if(currentId===id)openChat(id);
 }
+
 function deleteCharacter(){
  if(!confirm("ยืนยันลบตัวละครนี้?"))return;
- characters=characters.filter(c=>c.id!==currentId);delete chats[currentId];
- persist();closeModal("characterModal");goHome();
+
+ characters=characters.filter(c=>c.id!==currentId);
+ delete chats[currentId];
+
+ persist();
+ closeModal("characterModal");
+ goHome();
 }
+
 function openChat(id){
- currentId=id;const c=characters.find(x=>x.id===id);if(!c)return;
- $("chatName").textContent=c.name;$("chatAvatar").src=c.image||"";
+ currentId=id;
+ const c=characters.find(x=>x.id===id);
+ if(!c)return;
+
+ $("chatName").textContent=c.name;
+ $("chatAvatar").src=c.image||"";
+
  if(!chats[id])chats[id]=[];
- persist();renderMessages();showScreen("chat");
+
+ persist();
+ renderMessages();
+ showScreen("chat");
 }
+
 function renderMessages(){
- const root=$("messages"),list=chats[currentId]||[];
+ const root=$("messages");
+ const list=chats[currentId]||[];
+
  root.innerHTML=list.map((m,i)=>`
  <div class="msg ${m.role==="user"?"user":"ai"}">
  <div class="msg-label">${m.role==="user"?"คุณ":esc(characters.find(c=>c.id===currentId)?.name||"AI")}</div>
@@ -232,19 +396,27 @@ function renderMessages(){
  </div>
  ${(m.choices||[]).map(v=>`<button class="mini" onclick="chooseReply('${encodeURIComponent(v)}')">${esc(v)}</button>`).join("")}`:""}
  </div>`).join("");
+
  root.scrollTop=root.scrollHeight;
 }
+
 function setStatus(t){$("status").textContent=t}
+
 function addMessage(role,content,extra={}){
- chats[currentId].push({role,content,...extra});persist();renderMessages();
+ chats[currentId].push({role,content,...extra});
+ persist();
+ renderMessages();
 }
+
 function systemPrompt(){
  const c=characters.find(x=>x.id===currentId);
+
  const modes={
   normal:"สนทนาทั่วไป เป็นธรรมชาติ",
   romance:"เน้นความรัก ความโรแมนติกและความใกล้ชิด",
   adult:"บทบาทสมมติสำหรับตัวละครสมมติที่เป็นผู้ใหญ่ทุกฝ่าย เน้นความสมัครใจ การเคารพขอบเขต และความต่อเนื่องของเรื่อง"
  };
+
  return `คุณคือ ${c.name} ตัวละครสมมติผู้ใหญ่ อายุ ${c.age} ปี
 บุคลิก: ${c.personality}
 ประวัติและความสัมพันธ์: ${c.background}
@@ -260,65 +432,145 @@ function systemPrompt(){
 2. ...
 3. ...`;
 }
+
 async function askAI(extraPrompt=""){
  if(busy||!currentId)return;
- busy=true;$("sendBtn").disabled=true;setStatus("กำลังคิดคำตอบ...");
+
+ busy=true;
+ $("sendBtn").disabled=true;
+ setStatus("กำลังคิดคำตอบ...");
+
  try{
-  const history=chats[currentId].slice(-24).map(m=>({role:m.role==="assistant"?"assistant":"user",content:m.content}));
-  if(extraPrompt)history.push({role:"user",content:extraPrompt});
+  const history=chats[currentId].slice(-24).map(m=>({
+   role:m.role==="assistant"?"assistant":"user",
+   content:m.content
+  }));
+
+  if(extraPrompt){
+   history.push({role:"user",content:extraPrompt});
+  }
+
   const res=await fetch("/api/chat",{
-   method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({model:MODEL,messages:[{role:"system",content:systemPrompt()},...history]})
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({
+    provider:selectedProvider,
+    model:selectedModel,
+    messages:[
+     {role:"system",content:systemPrompt()},
+     ...history
+    ]
+   })
   });
+
   const data=await res.json();
-  if(!res.ok)throw new Error(data.error||"เชื่อมต่อ AI ไม่สำเร็จ");
+
+  if(!res.ok){
+   throw new Error(data.error||"เชื่อมต่อ AI ไม่สำเร็จ");
+  }
+
   const content=data.choices?.[0]?.message?.content;
-  if(!content)throw new Error("AI ไม่ได้ส่งข้อความกลับมา");
+
+  if(!content){
+   throw new Error("AI ไม่ได้ส่งข้อความกลับมา");
+  }
+
   const parts=content.split(/\[ตัวเลือก\]/i);
   const main=parts[0].trim();
-  const choices=(parts[1]||"").split("\n").map(x=>x.replace(/^\s*[-\d.)]+\s*/,"").trim()).filter(Boolean).slice(0,5);
+
+  const choices=(parts[1]||"")
+   .split("\n")
+   .map(x=>x.replace(/^\s*[-\d.)]+\s*/,"").trim())
+   .filter(Boolean)
+   .slice(0,Number(settings.choices)||3);
+
   addMessage("assistant",main,{choices});
   setStatus("พร้อมสนทนา");
- }catch(e){setStatus("เกิดข้อผิดพลาด");alert(e.message)}
- finally{busy=false;$("sendBtn").disabled=false}
+
+ }catch(e){
+  setStatus("เกิดข้อผิดพลาด");
+  alert(e.message);
+ }finally{
+  busy=false;
+  $("sendBtn").disabled=false;
+ }
 }
+
 async function sendMessage(){
- const t=$("messageInput").value.trim();if(!t||busy)return;
- $("messageInput").value="";addMessage("user",t);await askAI();
+ const t=$("messageInput").value.trim();
+ if(!t||busy)return;
+
+ $("messageInput").value="";
+ addMessage("user",t);
+ await askAI();
 }
-function continueStory(){askAI("ดำเนินเรื่องต่อจากเหตุการณ์ล่าสุดอย่างเป็นธรรมชาติ")}
+
+function continueStory(){
+ askAI("ดำเนินเรื่องต่อจากเหตุการณ์ล่าสุดอย่างเป็นธรรมชาติ");
+}
+
 function changeScene(){
  const scene=prompt("ต้องการเปลี่ยนฉากไปที่ไหน?");
  if(scene)askAI("เปลี่ยนฉากไปที่ "+scene+" แล้วดำเนินเรื่องต่อ");
 }
+
 function chooseReply(encoded){
- const t=decodeURIComponent(encoded);addMessage("user",t);askAI();
+ const t=decodeURIComponent(encoded);
+ addMessage("user",t);
+ askAI();
 }
+
 function generateImage(index){
- const m=chats[currentId]?.[index];if(!m)return;
+ const m=chats[currentId]?.[index];
+ if(!m)return;
+
  const c=characters.find(x=>x.id===currentId);
+
  alert("ปุ่มสร้างภาพเตรียมไว้แล้ว แต่ยังไม่ได้เชื่อม Image API\nตัวละคร: "+c.name+"\nฉาก: "+m.content.slice(0,250)+"\nต้องตั้งค่าผู้ให้บริการสร้างภาพก่อนจึงจะสร้างภาพจริงได้");
 }
+
+/* เปิดหน้าตั้งค่า */
 function openSettings(){
+ $("aiProvider").value=selectedProvider;
+ updateModels();
+ $("aiModel").value=selectedModel;
+
  $("adultMode").value=settings.mode||"adult";
- $("replyLength").value=settings.length;
- $("storyStyle").value=settings.style;
- $("choiceCount").value=String(settings.choices);
+ $("replyLength").value=settings.length||"ปานกลาง";
+ $("storyStyle").value=settings.style||"ผสมบทสนทนาและบรรยาย";
+ $("choiceCount").value=String(settings.choices||3);
+
  openModal("settingsModal");
 }
+
+/* บันทึกการตั้งค่าทั้งหมด */
 function saveSettings(){
+ selectedProvider=$("aiProvider").value;
+ selectedModel=$("aiModel").value;
+
+ localStorage.setItem("rp_provider",selectedProvider);
+ localStorage.setItem("rp_model",selectedModel);
+
  settings={
   mode:$("adultMode").value,
   length:$("replyLength").value,
   style:$("storyStyle").value,
   choices:Number($("choiceCount").value)
  };
+
  localStorage.setItem("rp_settings",JSON.stringify(settings));
+
  closeModal("settingsModal");
+ alert("บันทึกการตั้งค่าเรียบร้อย");
 }
+
 $("messageInput").addEventListener("keydown",e=>{
- if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}
+ if(e.key==="Enter"&&!e.shiftKey){
+  e.preventDefault();
+  sendMessage();
+ }
 });
+
 renderCharacters();
 </script>
 </body>
