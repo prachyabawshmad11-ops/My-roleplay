@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>My Roleplay</title>
+<style>
+:root{--bg:#100e18;--panel:#1b1727;--panel2:#292239;--purple:#9871ff;--text:#f6f1ff;--muted:#aaa2bd;--line:#39304a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input,textarea,select{font:inherit}
+button{border:0;color:white;cursor:pointer}
+.app{height:100dvh;max-width:850px;margin:auto;display:flex;flex-direction:column}
+header{padding:14px 15px;padding-top:max(14px,env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font-size:19px;font-weight:850}.brand span{color:var(--purple)}
+.actions{display:flex;gap:7px}
+.btn{background:var(--panel2);padding:10px 13px;border-radius:12px}
+.primary{background:var(--purple)}
+.screen{display:none;flex:1;min-height:0;flex-direction:column}
+.screen.active{display:flex}
+.home{padding:18px;overflow:auto}
+.heading{font-size:19px;font-weight:750;margin:8px 0 16px}
+.characters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.character{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:11px;text-align:left}
+.character img{width:100%;height:135px;object-fit:cover;border-radius:12px;background:var(--panel2)}
+.character strong{display:block;margin-top:8px}.character small{color:var(--muted)}
+.empty{grid-column:1/-1;text-align:center;padding:35px;color:var(--muted)}
+.chat-head{display:flex;align-items:center;gap:9px;padding:10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.avatar{width:42px;height:42px;object-fit:cover;border-radius:50%;background:var(--panel2)}
+.chat-name{font-weight:750}.chat-sub{font-size:11px;color:var(--muted)}
+.messages{flex:1;overflow:auto;padding:15px 12px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:89%;padding:12px 14px;border-radius:17px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.user{align-self:flex-end;background:#6747a8;border-bottom-right-radius:5px}
+.ai{align-self:flex-start;background:var(--panel2);border-bottom-left-radius:5px}
+.msg-label{font-size:11px;color:var(--muted);margin-bottom:5px}
+.message-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.mini{background:#44365d;padding:8px 10px;border-radius:10px;font-size:12px;margin-top:5px}
+.composer{padding:10px 12px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}
+.composer-row{display:flex;gap:8px}
+textarea{resize:none;min-height:44px;max-height:120px;flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:13px;padding:12px;color:white;outline:none}
+.send{background:var(--purple);border-radius:12px;padding:0 18px}
+.hint,.status{text-align:center;color:var(--muted);font-size:11px;padding-top:6px}
+.modal-bg{position:fixed;inset:0;background:#000b;display:none;align-items:flex-end;z-index:5}
+.modal-bg.show{display:flex}
+.modal{width:100%;max-width:650px;margin:auto;background:var(--panel);border:1px solid var(--line);border-radius:22px 22px 0 0;padding:20px;max-height:90dvh;overflow:auto;padding-bottom:max(22px,env(safe-area-inset-bottom))}
+.modal h2{margin:0 0 15px}
+.field{margin:12px 0}
+.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:7px}
+.field input,.field textarea,.field select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;color:white}
+.field textarea{min-height:80px}
+.modal-actions{display:flex;gap:9px;margin-top:17px}
+.modal-actions button{flex:1;padding:12px;border-radius:12px}
+.preview{width:90px;height:90px;object-fit:cover;border-radius:14px;background:var(--panel2)}
+@media(min-width:650px){.modal-bg{align-items:center}.modal{border-radius:22px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+ <div class="brand">MY <span>ROLEPLAY</span></div>
+ <div class="actions">
+  <button class="btn" onclick="openSettings()">ตั้งค่า</button>
+  <button class="btn primary" onclick="newCharacter()">＋ ตัวละคร</button>
+ </div>
+</header>
+
+<section id="home" class="screen active">
+ <div class="home">
+  <div class="heading">ตัวละครของฉัน</div>
+  <div id="characterList" class="characters"></div>
+ </div>
+</section>
+
+<section id="chat" class="screen">
+ <div class="chat-head">
+  <button class="btn" onclick="goHome()">‹</button>
+  <img id="chatAvatar" class="avatar">
+  <div style="flex:1;min-width:0">
+   <div id="chatName" class="chat-name"></div>
+   <div class="chat-sub">ห้องสนทนาส่วนตัว</div>
+  </div>
+  <button class="btn" onclick="editCurrent()">แก้ไข</button>
+  <button class="btn" onclick="openSettings()">⚙</button>
+ </div>
+ <div id="messages" class="messages"></div>
+ <div id="status" class="status">พร้อมสนทนา</div>
+ <div class="composer">
+  <div class="composer-row">
+   <textarea id="messageInput" rows="1" placeholder="พิมพ์ข้อความ..."></textarea>
+   <button id="sendBtn" class="send" onclick="sendMessage()">ส่ง</button>
+  </div>
+  <div class="hint">บทสนทนาบันทึกไว้ในอุปกรณ์นี้</div>
+ </div>
+</section>
+</div>
+
+<div id="characterModal" class="modal-bg">
+ <div class="modal">
+  <h2 id="characterModalTitle">สร้างตัวละคร</h2>
+  <input id="characterId" type="hidden">
+  <div class="field">
+   <label>รูปตัวละคร</label>
+   <img id="imagePreview" class="preview"><br><br>
+   <input id="characterImage" type="file" accept="image/*">
+  </div>
+  <div class="field"><label>ชื่อ</label><input id="charName" placeholder="ชื่อตัวละคร"></div>
+  <div class="field"><label>อายุ (18 ปีขึ้นไป)</label><input id="charAge" type="number" min="18" value="22"></div>
+  <div class="field"><label>บุคลิก</label><textarea id="charPersonality" placeholder="บุคลิกของตัวละคร"></textarea></div>
+  <div class="field"><label>ประวัติและความสัมพันธ์</label><textarea id="charBackground" placeholder="ประวัติและความสัมพันธ์กับคุณ"></textarea></div>
+  <div class="modal-actions">
+   <button class="btn" onclick="closeModal('characterModal')">ยกเลิก</button>
+   <button class="btn primary" onclick="saveCharacter()">บันทึก</button>
+  </div>
+  <button id="deleteCharacterBtn" class="btn" style="display:none;width:100%;margin-top:10px;color:#ff9baf" onclick="deleteCharacter()">ลบตัวละคร</button>
+ </div>
+</div>
+
+<div id="settingsModal" class="modal-bg">
+ <div class="modal">
+  <h2>ตั้งค่าการสนทนา</h2>
+  <div class="field">
+   <label>โหมดการสนทนา</label>
+   <select id="adultMode">
+    <option value="normal">ทั่วไป</option>
+    <option value="romance">โรแมนติก</option>
+    <option value="adult">ผู้ใหญ่ 18+</option>
+   </select>
+  </div>
+  <div class="field"><label>ความยาวคำตอบ</label>
+   <select id="replyLength"><option value="สั้น">สั้น</option><option value="ปานกลาง">ปานกลาง</option><option value="ยาว">ยาว</option></select>
+  </div>
+  <div class="field"><label>รูปแบบการเล่าเรื่อง</label>
+   <select id="storyStyle">
+    <option>บทสนทนาเป็นหลัก</option>
+    <option>บรรยายฉากและอารมณ์</option>
+    <option>ผสมบทสนทนาและบรรยาย</option>
+   </select>
+  </div>
+  <div class="field"><label>จำนวนตัวเลือกท้ายข้อความ</label>
+   <select id="choiceCount"><option>2</option><option>3</option><option>4</option><option>5</option></select>
+  </div>
+  <div class="modal-actions">
+   <button class="btn" onclick="closeModal('settingsModal')">ปิด</button>
+   <button class="btn primary" onclick="saveSettings()">บันทึก</button>
+  </div>
+ </div>
+</div>
+
+<script>
+const MODEL="cognitivecomputations/dolphin-mistral-24b-venice-edition:free";
+let characters=JSON.parse(localStorage.getItem("rp_characters")||"[]");
+let chats=JSON.parse(localStorage.getItem("rp_chats")||"{}");
+let settings=JSON.parse(localStorage.getItem("rp_settings")||'{"length":"ปานกลาง","style":"ผสมบทสนทนาและบรรยาย","choices":3,"mode":"adult"}');
+let currentId=null,selectedImage="",busy=false;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function persist(){
+ localStorage.setItem("rp_characters",JSON.stringify(characters));
+ localStorage.setItem("rp_chats",JSON.stringify(chats));
+}
+function showScreen(id){
+ $("home").classList.toggle("active",id==="home");
+ $("chat").classList.toggle("active",id==="chat");
+}
+function goHome(){showScreen("home");renderCharacters()}
+function openModal(id){$(id).classList.add("show")}
+function closeModal(id){$(id).classList.remove("show")}
+function renderCharacters(){
+ const root=$("characterList");
+ if(!characters.length){root.innerHTML='<div class="empty">ยังไม่มีตัวละคร<br>กด ＋ ตัวละคร เพื่อเริ่มสร้าง</div>';return}
+ root.innerHTML=characters.map(c=>`
+ <button class="character" onclick="openChat('${c.id}')">
+ <img src="${c.image||""}" onerror="this.style.visibility='hidden'">
+ <strong>${esc(c.name)}</strong><small>อายุ ${esc(c.age)} ปี</small>
+ </button>`).join("");
+}
+function newCharacter(){
+ $("characterModalTitle").textContent="สร้างตัวละคร";
+ $("characterId").value="";$("charName").value="";$("charAge").value="22";
+ $("charPersonality").value="";$("charBackground").value="";
+ $("imagePreview").src="";selectedImage="";$("characterImage").value="";
+ $("deleteCharacterBtn").style.display="none";openModal("characterModal");
+}
+function editCurrent(){
+ const c=characters.find(x=>x.id===currentId);if(!c)return;
+ $("characterModalTitle").textContent="แก้ไขตัวละคร";
+ $("characterId").value=c.id;$("charName").value=c.name;
+ $("charAge").value=c.age;$("charPersonality").value=c.personality;
+ $("charBackground").value=c.background;
+ $("imagePreview").src=c.image||"";selectedImage=c.image||"";
+ $("characterImage").value="";$("deleteCharacterBtn").style.display="block";
+ openModal("characterModal");
+}
+$("characterImage").addEventListener("change",e=>{
+ const f=e.target.files[0];if(!f)return;
+ if(f.size>3*1024*1024){alert("รูปต้องมีขนาดไม่เกิน 3 MB");e.target.value="";return}
+ const r=new FileReader();r.onload=()=>{selectedImage=r.result;$("imagePreview").src=selectedImage};r.readAsDataURL(f);
+});
+function saveCharacter(){
+ const name=$("charName").value.trim(),age=Number($("charAge").value);
+ if(!name)return alert("กรุณาใส่ชื่อ");
+ if(!Number.isFinite(age)||age<18)return alert("ตัวละครต้องมีอายุ 18 ปีขึ้นไป");
+ const id=$("characterId").value||crypto.randomUUID();
+ const c={id,name,age,image:selectedImage,personality:$("charPersonality").value,background:$("charBackground").value};
+ const old=characters.some(x=>x.id===id);
+ if(old)characters=characters.map(x=>x.id===id?c:x);else characters.push(c);
+ persist();closeModal("characterModal");renderCharacters();
+ if(currentId===id)openChat(id);
+}
+function deleteCharacter(){
+ if(!confirm("ยืนยันลบตัวละครนี้?"))return;
+ characters=characters.filter(c=>c.id!==currentId);delete chats[currentId];
+ persist();closeModal("characterModal");goHome();
+}
+function openChat(id){
+ currentId=id;const c=characters.find(x=>x.id===id);if(!c)return;
+ $("chatName").textContent=c.name;$("chatAvatar").src=c.image||"";
+ if(!chats[id])chats[id]=[];
+ persist();renderMessages();showScreen("chat");
+}
+function renderMessages(){
+ const root=$("messages"),list=chats[currentId]||[];
+ root.innerHTML=list.map((m,i)=>`
+ <div class="msg ${m.role==="user"?"user":"ai"}">
+ <div class="msg-label">${m.role==="user"?"คุณ":esc(characters.find(c=>c.id===currentId)?.name||"AI")}</div>
+ ${esc(m.content)}
+ ${m.role==="assistant"?`
+ <div class="message-actions">
+ <button class="mini" onclick="continueStory()">เดินเรื่องต่อ</button>
+ <button class="mini" onclick="changeScene()">เปลี่ยนฉาก</button>
+ <button class="mini" onclick="generateImage(${i})">สร้างภาพ</button>
+ </div>
+ ${(m.choices||[]).map(v=>`<button class="mini" onclick="chooseReply('${encodeURIComponent(v)}')">${esc(v)}</button>`).join("")}`:""}
+ </div>`).join("");
+ root.scrollTop=root.scrollHeight;
+}
+function setStatus(t){$("status").textContent=t}
+function addMessage(role,content,extra={}){
+ chats[currentId].push({role,content,...extra});persist();renderMessages();
+}
+function systemPrompt(){
+ const c=characters.find(x=>x.id===currentId);
+ const modes={
+  normal:"สนทนาทั่วไป เป็นธรรมชาติ",
+  romance:"เน้นความรัก ความโรแมนติกและความใกล้ชิด",
+  adult:"บทบาทสมมติสำหรับตัวละครสมมติที่เป็นผู้ใหญ่ทุกฝ่าย เน้นความสมัครใจ การเคารพขอบเขต และความต่อเนื่องของเรื่อง"
+ };
+ return `คุณคือ ${c.name} ตัวละครสมมติผู้ใหญ่ อายุ ${c.age} ปี
+บุคลิก: ${c.personality}
+ประวัติและความสัมพันธ์: ${c.background}
+โหมดสนทนา: ${modes[settings.mode]||modes.adult}
+ตอบเป็นภาษาไทยอย่างเป็นธรรมชาติ รักษาบุคลิกและความต่อเนื่อง
+อย่าพูดแทนผู้ใช้หรือกำหนดการกระทำของผู้ใช้
+เคารพความยินยอมและขอบเขตของทุกฝ่าย
+รูปแบบการเล่าเรื่อง: ${settings.style}
+ความยาว: ${settings.length}
+ท้ายคำตอบให้เพิ่มตัวเลือกตอบกลับ ${settings.choices} ข้อ ในรูปแบบ:
+[ตัวเลือก]
+1. ...
+2. ...
+3. ...`;
+}
+async function askAI(extraPrompt=""){
+ if(busy||!currentId)return;
+ busy=true;$("sendBtn").disabled=true;setStatus("กำลังคิดคำตอบ...");
+ try{
+  const history=chats[currentId].slice(-24).map(m=>({role:m.role==="assistant"?"assistant":"user",content:m.content}));
+  if(extraPrompt)history.push({role:"user",content:extraPrompt});
+  const res=await fetch("/api/chat",{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({model:MODEL,messages:[{role:"system",content:systemPrompt()},...history]})
+  });
+  const data=await res.json();
+  if(!res.ok)throw new Error(data.error||"เชื่อมต่อ AI ไม่สำเร็จ");
+  const content=data.choices?.[0]?.message?.content;
+  if(!content)throw new Error("AI ไม่ได้ส่งข้อความกลับมา");
+  const parts=content.split(/\[ตัวเลือก\]/i);
+  const main=parts[0].trim();
+  const choices=(parts[1]||"").split("\n").map(x=>x.replace(/^\s*[-\d.)]+\s*/,"").trim()).filter(Boolean).slice(0,5);
+  addMessage("assistant",main,{choices});
+  setStatus("พร้อมสนทนา");
+ }catch(e){setStatus("เกิดข้อผิดพลาด");alert(e.message)}
+ finally{busy=false;$("sendBtn").disabled=false}
+}
+async function sendMessage(){
+ const t=$("messageInput").value.trim();if(!t||busy)return;
+ $("messageInput").value="";addMessage("user",t);await askAI();
+}
+function continueStory(){askAI("ดำเนินเรื่องต่อจากเหตุการณ์ล่าสุดอย่างเป็นธรรมชาติ")}
+function changeScene(){
+ const scene=prompt("ต้องการเปลี่ยนฉากไปที่ไหน?");
+ if(scene)askAI("เปลี่ยนฉากไปที่ "+scene+" แล้วดำเนินเรื่องต่อ");
+}
+function chooseReply(encoded){
+ const t=decodeURIComponent(encoded);addMessage("user",t);askAI();
+}
+function generateImage(index){
+ const m=chats[currentId]?.[index];if(!m)return;
+ const c=characters.find(x=>x.id===currentId);
+ alert("ปุ่มสร้างภาพเตรียมไว้แล้ว แต่ยังไม่ได้เชื่อม Image API\nตัวละคร: "+c.name+"\nฉาก: "+m.content.slice(0,250)+"\nต้องตั้งค่าผู้ให้บริการสร้างภาพก่อนจึงจะสร้างภาพจริงได้");
+}
+function openSettings(){
+ $("adultMode").value=settings.mode||"adult";
+ $("replyLength").value=settings.length;
+ $("storyStyle").value=settings.style;
+ $("choiceCount").value=String(settings.choices);
+ openModal("settingsModal");
+}
+function saveSettings(){
+ settings={
+  mode:$("adultMode").value,
+  length:$("replyLength").value,
+  style:$("storyStyle").value,
+  choices:Number($("choiceCount").value)
+ };
+ localStorage.setItem("rp_settings",JSON.stringify(settings));
+ closeModal("settingsModal");
+}
+$("messageInput").addEventListener("keydown",e=>{
+ if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}
+});
+renderCharacters();
+</script>
+</body>
+</html>
