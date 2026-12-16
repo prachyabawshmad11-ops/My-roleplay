@@ -1,9 +1,14 @@
 const express = require("express");
 const cors = require("cors");
+const path = require("path");
 
 const app = express();
+
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
+
+// แสดงหน้าเว็บจากไฟล์ index.html
+app.use(express.static(__dirname));
 
 const PROVIDERS = {
   openrouter: {
@@ -22,10 +27,12 @@ const PROVIDERS = {
   }
 };
 
+// เปิดหน้าแรก
 app.get("/", (req, res) => {
-  res.send("My Roleplay API is running");
+  res.sendFile(path.join(__dirname, "index.html"));
 });
 
+// API สำหรับแชต AI
 app.post("/api/chat", async (req, res) => {
   try {
     const {
